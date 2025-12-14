@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Доступные инвестиции</title>
+</head>
+<body>
+    <h1>Доступные инвестиции</h1>
+    
+    <div id="app">
+        <!-- Навигация -->
+        <div style="margin-bottom: 20px; display: flex; flex-direction: column;">
+            <a href="/auth.html" style="margin-right: 15px;">Вход/Регистрация</a>
+            <a href="/profile.html" style="margin-right: 15px;">Профиль</a>
+            <a href="/list.html" style="margin-right: 15px;">Список инвестиций</a>
+            <a href="/edit.html" style="margin-right: 15px;">Редактировать данные</a>
+            <a href="/all.html" style="margin-right: 15px; color: gray">Пользователи</a>
+            <a href="/edit-invest.html" style="margin-right: 15px; color: gray">Редактировать акции</a>
+            <a href="/add.html" style="margin-right: 15px; color: gray">Добавить акции</a>
+        </div>
+        
+        <!-- Управление пагинацией -->
+        <div style="margin-bottom: 20px; padding: 10px; border: 1px solid #ccc;">
+            <button id="load-first-btn">Загрузить первые 5</button>
+            <button id="load-next-btn" style="margin-left: 10px;">Следующие 5</button>
+            <div style="margin-top: 10px;">
+                <span id="pagination-info">Загружено: 0 инвестиций</span>
+            </div>
+        </div>
+        
+        <!-- Состояние загрузки -->
+        <div id="loading" style="display: none;">
+            <p>Загрузка инвестиций...</p>
+        </div>
+        
+        <!-- Список инвестиций -->
+        <div id="invest-list">
+            <div id="no-investments" style="display: none;">
+                <p>Инвестиции не найдены.</p>
+            </div>
+            <div id="investments-container"></div>
+        </div>
+        
+        <!-- Кнопка загрузить еще -->
+        <div id="load-more-container" style="display: none; margin-top: 20px;">
+            <button id="load-more-btn">Загрузить еще</button>
+        </div>
+    </div>
+
+    <script>
+        // Адрес бэкенда
+        const API_BASE_URL = '';
+        
+        // Элементы DOM
+        const loadFirstBtn = document.getElementById('load-first-btn');
+        const loadNextBtn = document.getElementById('load-next-btn');
+        const loadMoreBtn = document.getElementById('load-more-btn');
+        const loadMoreContainer = document.getElementById('load-more-container');
+        const loadingEl = document.getElementById('loading');
+        const noInvestmentsEl = document.getElementById('no-investments');
+        const investmentsContainer = document.getElementById('investments-container');
+        const paginationInfo = document.getElementById('pagination-info');
+        
+        // Переменные состояния
+        let currentStartId = 0;
+        let lastLoadedId = 0;
+        let hasMoreInvestments = true;
+        let allInvestments = [];
+        
+        // Загружаем инвестиции при загрузке страницы
+        document.addEventListener('DOMContentLoaded', () => {
+            loadInvestments(0);
+        });
+        
+        // Обработчик кнопки "Загрузить первые 5"
+        loadFirstBtn.addEventListener('click', () => {
+            currentStartId = 0;
+            lastLoadedId = 0;
+            hasMoreInvestments = true;
+            investmentsContainer.innerHTML = '';
+            allInvestments = [];
+            loadInvestments(0);
+        });
+        
+        // Обработчик кнопки "Следующие 5"
+        loadNextBtn.addEventListener('click', () => {
+            if (hasMoreInvestments) {
+                loadInvestments(lastLoadedId + 1);
+            }
+        });
+        
+        // Обработчик кнопки "Загрузить еще"
+        loadMoreBtn.addEventListener('click', () => {
+            if (hasMoreInvestments) {
+                loadInvestments(lastLoadedId + 1);
+            }
+        });
+        
+        // Функция загрузки инвестиций
+        async function loadInvestments(startId) {
+            // Показываем индикатор загрузки
+            loadingEl.style.display = 'block';
+            noInvestmentsEl.style.display = 'none';
+            loadMoreContainer.style.display = 'none';
+            
+            try {
+                // Формируем URL с параметром start_id
+                const url = `/invest/five?start_id=${startId}`;
+                
+                // Отправляем запрос на получение инвестиций
+                const response = await fetch(url);
+                
+                if (response.ok) {
+                    const investments = await response.json();
+                    
+                    // Скрываем индикатор загрузки
+                    loadingEl.style.display = 'none';
+                    
+                    if (!investments || investments.length === 0) {
+                        // Если инвестиций нет
+                        if (allInvestments.length === 0) {
+                            noInvestmentsEl.style.display = 'block';
+                        }
+                        hasMoreInvestments = false;
+                        loadMoreContainer.style.display = 'none';
+                        return;
+                    }
+                    
+                    // Находим максимальный ID среди загруженных инвестиций
+                    let maxId = startId - 1;
+                    investments.forEach(investment => {
+                        if (investment.id && investment.id > maxId) {
+                            maxId = investment.id;
+                        }
+                    });
+                    
+                    // Обновляем lastLoadedId
+                    lastLoadedId = maxId;
+                    
+                    // Добавляем новые инвестиции в общий список
+                    investments.forEach(investment => {
+                        // Проверяем, нет ли уже такой инвестиции в списке
+                        const exists = allInvestments.some(inv => inv.id === investment.id);
+                        if (!exists) {
+                            allInvestments.push(investment);
+                        }
+                    });
+                    
+                    // Проверяем, есть ли еще инвестиции для загрузки
+                    hasMoreInvestments = investments.length === 5;
+                    
+                    // Обновляем отображение
+                    renderAllInvestments();
+                    
+                    // Показываем кнопку "Загрузить еще", если есть что загружать
+                    if (hasMoreInvestments) {
+                        loadMoreContainer.style.display = 'block';
+                    }
+                    
+                    // Обновляем информацию о пагинации
+                    paginationInfo.textContent = `Загружено: ${allInvestments.length} инвестиций. Последний ID: ${lastLoadedId}`;
+                    
+                } else {
+                    loadingEl.style.display = 'none';
+                    const error = await response.text();
+                    alert(`Ошибка загрузки: ${error || 'Неизвестная ошибка'}`);
+                    hasMoreInvestments = false;
+                }
+            } catch (error) {
+                loadingEl.style.display = 'none';
+                alert(`Ошибка соединения: ${error.message}`);
+                console.error('Load investments error:', error);
+                hasMoreInvestments = false;
+            }
+        }
+        
+        // Функция отображения всех инвестиций
+        function renderAllInvestments() {
+            // Сортируем инвестиции по ID (по убыванию, чтобы новые были сверху)
+            allInvestments.sort((a, b) => (b.id || 0) - (a.id || 0));
+            
+            // Очищаем контейнер
+            investmentsContainer.innerHTML = '';
+            
+            if (allInvestments.length === 0) {
+                noInvestmentsEl.style.display = 'block';
+                return;
+            }
+            
+            // Отображаем все инвестиции
+            allInvestments.forEach(investment => {
+                const investDiv = document.createElement('div');
+                investDiv.style.cssText = 'margin-bottom: 15px; padding: 12px; border: 1px solid #ddd; border-radius: 4px; background-color: #f9f9f9;';
+                
+                let html = `<h3 style="margin-top: 0; color: #333;">${investment.name || 'Без названия'}</h3>`;
+                
+                if (investment.id) {
+                    html += `<p><strong>ID:</strong> ${investment.id}</p>`;
+                }
+                
+                if (investment.price !== undefined) {
+                    html += `<p><strong>Цена:</strong> ${parseFloat(investment.price).toFixed(2)} ₽</p>`;
+                }
+                
+                if (investment.description) {
+                    html += `<p><strong>Описание:</strong> ${investment.description}</p>`;
+                }
+                
+                // Добавляем время создания, если есть
+                if (investment.created_at) {
+                    html += `<p><strong>Добавлено:</strong> ${new Date(investment.created_at).toLocaleString()}</p>`;
+                }
+                
+                // Добавляем информацию о владельце, если есть
+                if (investment.owner_name) {
+                    html += `<p><strong>Владелец:</strong> ${investment.owner_name}</p>`;
+                }
+                
+                // Добавляем кнопки действий
+                html += `<div style="margin-top: 10px;">`;
+                if (investment.id) {
+                    html += `<button onclick="viewInvestDetails(${investment.id})" style="margin-right: 10px; padding: 5px 10px; background-color: #4CAF50; color: white; border: none; border-radius: 3px; cursor: pointer;">Подробнее</button>`;
+                    html += `<button onclick="buyInvest(${investment.id})" style="padding: 5px 10px; background-color: #2196F3; color: white; border: none; border-radius: 3px; cursor: pointer;">Купить</button>`;
+                }
+                html += `</div>`;
+                
+                investDiv.innerHTML = html;
+                investmentsContainer.appendChild(investDiv);
+            });
+        }
+        
+        // Глобальные функции для кнопок
+        window.viewInvestDetails = function(investId) {
+            window.location.href = `/invest.html?id=${investId}`;
+        };
+        
+        window.buyInvest = function(investId) {
+            const token = localStorage.getItem('authToken');
+            if (!token) {
+                alert('Для покупки необходимо авторизоваться');
+                window.location.href = '/';
+                return;
+            }
+            
+            if (confirm(`Вы уверены, что хотите купить инвестицию #${investId}?`)) {
+                alert(`Покупка инвестиции #${investId}\n(эта функция требует реализации бэкенда)`);
+                // Реализовать запрос на покупку
+            }
+        };
+        
+        // Если на странице есть параметр start_id в URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlStartId = urlParams.get('start_id');
+        if (urlStartId) {
+            const startId = parseInt(urlStartId);
+            if (!isNaN(startId)) {
+                loadInvestments(startId);
+            }
+        }
+    </script>
+</body>
+</html>

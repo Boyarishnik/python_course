@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход и регистрация</title>
+</head>
+<body>
+    <!-- Навигация -->
+    <div style="margin-bottom: 20px; display: flex; flex-direction: column;">
+        <a href="/auth.html" style="margin-right: 15px;">Вход/Регистрация</a>
+        <a href="/profile.html" style="margin-right: 15px;">Профиль</a>
+        <a href="/list.html" style="margin-right: 15px;">Список инвестиций</a>
+        <a href="/edit.html" style="margin-right: 15px;">Редактировать данные</a>
+        <a href="/all.html" style="margin-right: 15px; color: gray">Пользователи</a>
+        <a href="/edit-invest.html" style="margin-right: 15px; color: gray">Редактировать акции</a>
+        <a href="/add.html" style="margin-right: 15px; color: gray">Добавить акции</a>
+    </div>
+    <h1>Вход</h1>
+    <div id="login-form">
+        <form id="loginForm">
+            <div>
+                <label for="login-card-number">Номер карты:</label>
+                <input type="text" id="login-card-number" name="card_number" required>
+            </div>
+            <div>
+                <label for="login-password">Пароль:</label>
+                <input type="password" id="login-password" name="password" required>
+            </div>
+            <button type="submit">Войти</button>
+        </form>
+        <div id="login-message"></div>
+    </div>
+
+    <h2>Регистрация</h2>
+    <div id="register-form">
+        <form id="registerForm">
+            <div>
+                <label for="reg-card-number">Номер карты:</label>
+                <input type="text" id="reg-card-number" name="card_number" required>
+            </div>
+            <div>
+                <label for="reg-name">Имя:</label>
+                <input type="text" id="reg-name" name="name" required>
+            </div>
+            <div>
+                <label for="reg-second-name">Фамилия:</label>
+                <input type="text" id="reg-second-name" name="second_name" required>
+            </div>
+            <div>
+                <label for="reg-patronymic">Отчество (необязательно):</label>
+                <input type="text" id="reg-patronymic" name="patronymic">
+            </div>
+            <div>
+                <label for="reg-password">Пароль:</label>
+                <input type="password" id="reg-password" name="password" required>
+            </div>
+            <button type="submit">Зарегистрироваться</button>
+        </form>
+        <div id="register-message"></div>
+    </div>
+
+    <script>
+        // Адрес бэкенда - порт может отличаться от фронта
+        // Пример: фронт на порту 3000, бэк на порту 8000
+        const API_BASE_URL = ''; // Замените на ваш порт бэкенда
+        
+        // Элементы DOM
+        const loginForm = document.getElementById('loginForm');
+        const registerForm = document.getElementById('registerForm');
+        const loginMessage = document.getElementById('login-message');
+        const registerMessage = document.getElementById('register-message');
+        
+        // Обработка формы авторизации
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData(loginForm);
+            const data = Object.fromEntries(formData.entries());
+            
+            loginMessage.textContent = 'Выполняется вход...';
+            
+            try {
+                // Формируем данные для отправки
+                const formBody = new URLSearchParams();
+                for (const [key, value] of Object.entries(data)) {
+                    formBody.append(key, value);
+                }
+                
+                // Отправляем запрос на авторизацию
+                const response = await fetch(`${API_BASE_URL}/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: formBody
+                });
+                
+                if (response.ok) {
+                    const result = await response.json();
+                    
+                    // Сохраняем токен
+                    if (result.access_token) {
+                        localStorage.setItem('authToken', result.access_token);
+                        // Перенаправляем на страницу профиля
+                        window.location.href = '/profile.html';
+                    } else {
+                        // Если API не возвращает токен, но вход успешен
+                        loginMessage.textContent = 'Вход успешен, но токен не получен';
+                        // Все равно перенаправляем
+                        setTimeout(() => {
+                            window.location.href = '/profile.html';
+                        }, 1000);
+                    }
+                } else {
+                    const error = await response.json();
+                    loginMessage.textContent = `Ошибка входа: ${error.detail || 'Неверные данные'}`;
+                }
+            } catch (error) {
+                loginMessage.textContent = `Ошибка соединения: ${error.message}`;
+                console.error('Login error:', error);
+            }
+        });
+        
+        // Обработка формы регистрации
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData(registerForm);
+            const data = Object.fromEntries(formData.entries());
+            
+            registerMessage.textContent = 'Регистрация...';
+            
+            try {
+                const formBody = new URLSearchParams();
+                for (const [key, value] of Object.entries(data)) {
+                    // Для отчества передаем null, если поле пустое
+                    if (key != 'patronymic' || !value) {
+                        formBody.append(key, value);
+                    }
+                }
+                
+                // Отправляем запрос на регистрацию
+                const response = await fetch(`${API_BASE_URL}/user`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: formBody
+                });
+                
+                if (response.ok) {
+                    registerMessage.textContent = 'Регистрация успешна! Теперь вы можете войти.';
+                    registerForm.reset();
+                } else {
+                    const error = await response.json();
+                    registerMessage.textContent = `Ошибка регистрации: ${error.detail || 'Не удалось зарегистрироваться'}`;
+                }
+            } catch (error) {
+                registerMessage.textContent = `Ошибка соединения: ${error.message}`;
+                console.error('Registration error:', error);
+            }
+        });
+    </script>
+</body>
+</html>

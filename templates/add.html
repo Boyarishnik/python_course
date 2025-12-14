@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Добавление инвестиции</title>
+</head>
+<body>
+    <h1>Добавление новой инвестиции</h1>
+    
+    <div id="app">
+        <!-- Навигация -->
+        <div style="margin-bottom: 20px; display: flex; flex-direction: column;">
+            <a href="/auth.html" style="margin-right: 15px;">Вход/Регистрация</a>
+            <a href="/profile.html" style="margin-right: 15px;">Профиль</a>
+            <a href="/list.html" style="margin-right: 15px;">Список инвестиций</a>
+            <a href="/edit.html" style="margin-right: 15px;">Редактировать данные</a>
+            <a href="/all.html" style="margin-right: 15px; color: gray">Пользователи</a>
+            <a href="/edit-invest.html" style="margin-right: 15px; color: gray">Редактировать акции</a>
+            <a href="/add.html" style="margin-right: 15px; color: gray">Добавить акции</a>
+        </div>
+        
+        <!-- Форма добавления инвестиции -->
+        <div id="invest-form">
+            <form id="investForm">
+                <div style="margin-bottom: 10px;">
+                    <label for="invest-name">Название инвестиции:</label><br>
+                    <input type="text" id="invest-name" name="name" required style="width: 300px;">
+                </div>
+                
+                <div style="margin-bottom: 10px;">
+                    <label for="invest-price">Цена:</label><br>
+                    <input type="number" id="invest-price" name="price" step="0.01" min="0" required style="width: 300px;">
+                </div>
+                
+                <div style="margin-bottom: 10px;">
+                    <label for="invest-description">Описание (необязательно):</label><br>
+                    <textarea id="invest-description" name="description" rows="4" style="width: 300px;"></textarea>
+                </div>
+                
+                <button type="submit" style="padding: 8px 16px;">Добавить инвестицию</button>
+            </form>
+            <div id="message" style="margin-top: 10px;"></div>
+        </div>
+        
+        <!-- Информация о результате -->
+        <div id="result" style="margin-top: 20px; display: none;">
+            <h3>Результат:</h3>
+            <div id="result-content"></div>
+        </div>
+    </div>
+
+    <script>
+        // Адрес бэкенда (оставляем пустым, так как фронт на том же сокете)
+        const API_BASE_URL = '';
+        
+        // Элементы DOM
+        const investForm = document.getElementById('investForm');
+        const messageEl = document.getElementById('message');
+        const resultEl = document.getElementById('result');
+        const resultContentEl = document.getElementById('result-content');
+        
+        // Проверяем авторизацию при загрузке
+        document.addEventListener('DOMContentLoaded', () => {
+            const token = localStorage.getItem('authToken');
+            if (!token) {
+                window.location.href = '/auth.html';
+            }
+        });
+        
+        // Обработка формы добавления инвестиции
+        investForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const token = localStorage.getItem('authToken');
+            if (!token) {
+                window.location.href = '/';
+                return;
+            }
+            
+            const formData = new FormData(investForm);
+            const data = Object.fromEntries(formData.entries());
+            
+            // Валидация данных
+            if (!data.name || !data.price) {
+                messageEl.textContent = 'Пожалуйста, заполните обязательные поля';
+                messageEl.style.color = 'red';
+                return;
+            }
+            
+            // Преобразуем цену в число
+            data.price = parseFloat(data.price);
+            if (isNaN(data.price) || data.price <= 0) {
+                messageEl.textContent = 'Укажите корректную цену';
+                messageEl.style.color = 'red';
+                return;
+            }
+            
+            // Для description передаем null, если поле пустое
+            if (!data.description) {
+                data.description = null;
+            }
+            
+            messageEl.textContent = 'Добавление инвестиции...';
+            messageEl.style.color = 'blue';
+            
+            try {
+                // Формируем данные для отправки в формате x-www-form-urlencoded
+                const formBody = new URLSearchParams();
+                for (const [key, value] of Object.entries(data)) {
+                    if (value !== null) {
+                        formBody.append(key, value.toString());
+                    }
+                }
+                
+                // Отправляем запрос на добавление инвестиции
+                const response = await fetch(`${API_BASE_URL}/invest/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: formBody
+                });
+                
+                if (response.ok) {
+                    const resultText = await response.text();
+                    messageEl.textContent = 'Инвестиция успешно добавлена!';
+                    messageEl.style.color = 'green';
+                    
+                    // Показываем результат
+                    resultEl.style.display = 'block';
+                    resultContentEl.innerHTML = `
+                        <p><strong>Статус:</strong> ${resultText}</p>
+                        <p><strong>Название:</strong> ${data.name}</p>
+                        <p><strong>Цена:</strong> ${data.price}</p>
+                        ${data.description ? `<p><strong>Описание:</strong> ${data.description}</p>` : ''}
+                    `;
+                    
+                    // Очищаем форму
+                    investForm.reset();
+                    
+                } else if (response.status === 403) {
+                    messageEl.textContent = 'Ошибка: Недостаточно прав для добавления инвестиции. Только администраторы могут добавлять инвестиции.';
+                    messageEl.style.color = 'red';
+                } else {
+                    const error = await response.text();
+                    messageEl.textContent = `Ошибка: ${error || 'Неизвестная ошибка'}`;
+                    messageEl.style.color = 'red';
+                }
+            } catch (error) {
+                messageEl.textContent = `Ошибка соединения: ${error.message}`;
+                messageEl.style.color = 'red';
+                console.error('Add invest error:', error);
+            }
+        });
+    </script>
+</body>
+</html>

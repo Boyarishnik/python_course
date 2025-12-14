@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Редактирование профиля</title>
+</head>
+<body>
+    <h1>Редактирование профиля</h1>
+    
+    <div id="app">
+        <!-- Навигация -->
+        <div style="margin-bottom: 20px; display: flex; flex-direction: column;">
+            <a href="/auth.html" style="margin-right: 15px;">Вход/Регистрация</a>
+            <a href="/profile.html" style="margin-right: 15px;">Профиль</a>
+            <a href="/list.html" style="margin-right: 15px;">Список инвестиций</a>
+            <a href="/edit.html" style="margin-right: 15px;">Редактировать данные</a>
+            <a href="/all.html" style="margin-right: 15px; color: gray">Пользователи</a>
+            <a href="/edit-invest.html" style="margin-right: 15px; color: gray">Редактировать акции</a>
+            <a href="/add.html" style="margin-right: 15px; color: gray">Добавить акции</a>
+        </div>
+        
+        <!-- Загрузка -->
+        <div id="loading">Загрузка данных профиля...</div>
+        
+        <!-- Форма редактирования -->
+        <div id="edit-form" style="display: none;">
+            <div style="margin-bottom: 20px; padding: 10px; border: 1px solid #ccc; background-color: #f0f0f0;">
+                <label for="user-id">ID пользователя (только для администраторов):</label><br>
+                <input type="number" id="user-id" min="1" style="width: 150px; margin-right: 10px;">
+                <button type="button" id="load-user-btn">Загрузить пользователя</button>
+                <div style="color: #666; font-size: 12px; margin-top: 5px;">
+                    Оставьте пустым для редактирования своего профиля. Заполните ID другого пользователя для редактирования его данных (требуются права администратора)
+                </div>
+                <div id="user-id-message" style="margin-top: 5px;"></div>
+            </div>
+            
+            <form id="profileForm">
+                <div style="margin-bottom: 10px;">
+                    <label for="card-number">Номер карты:</label><br>
+                    <input type="text" id="card-number" name="card_number" style="width: 300px;">
+                    <div style="color: #666; font-size: 12px;">Оставьте пустым, чтобы не менять</div>
+                </div>
+                
+                <div style="margin-bottom: 10px;">
+                    <label for="name">Имя (мин. 2 символа):</label><br>
+                    <input type="text" id="name" name="name" style="width: 300px;">
+                    <div style="color: #666; font-size: 12px;">Оставьте пустым, чтобы не менять</div>
+                </div>
+                
+                <div style="margin-bottom: 10px;">
+                    <label for="second-name">Фамилия (мин. 2 символа):</label><br>
+                    <input type="text" id="second-name" name="second_name" style="width: 300px;">
+                    <div style="color: #666; font-size: 12px;">Оставьте пустым, чтобы не менять</div>
+                </div>
+                
+                <div style="margin-bottom: 10px;">
+                    <label for="patronymic">Отчество:</label><br>
+                    <input type="text" id="patronymic" name="patronymic" style="width: 300px;">
+                    <div style="color: #666; font-size: 12px;">Оставьте пустым, чтобы удалить отчество</div>
+                </div>
+                
+                <div style="margin-bottom: 10px;">
+                    <label for="password">Новый пароль (мин. 8 символов):</label><br>
+                    <input type="password" id="password" name="password" style="width: 300px;">
+                    <div style="color: #666; font-size: 12px;">Оставьте пустым, чтобы не менять пароль</div>
+                </div>
+                
+                <div style="margin-top: 20px;">
+                    <button type="submit" style="padding: 10px 20px; background-color: #4CAF50; color: white; border: none; cursor: pointer;">
+                        Сохранить изменения
+                    </button>
+                    <button type="button" id="delete-btn" style="padding: 10px 20px; background-color: #f44336; color: white; border: none; cursor: pointer; margin-left: 10px;">
+                        Удалить аккаунт
+                    </button>
+                    <button type="button" id="cancel-btn" style="padding: 10px 20px; background-color: #ccc; color: black; border: none; cursor: pointer; margin-left: 10px;">
+                        Отмена
+                    </button>
+                </div>
+            </form>
+        </div>
+        
+        <!-- Сообщение -->
+        <div id="message" style="margin-top: 10px;"></div>
+    </div>
+
+    <script>
+        // Элементы DOM
+        const loadingEl = document.getElementById('loading');
+        const editFormEl = document.getElementById('edit-form');
+        const profileForm = document.getElementById('profileForm');
+        const deleteBtn = document.getElementById('delete-btn');
+        const cancelBtn = document.getElementById('cancel-btn');
+        const messageEl = document.getElementById('message');
+        const userIdInput = document.getElementById('user-id');
+        const loadUserBtn = document.getElementById('load-user-btn');
+        const userIdMessage = document.getElementById('user-id-message');
+        
+        // Текущий редактируемый ID пользователя (null = свой профиль)
+        let currentEditingUserId = null;
+        
+        // Загружаем текущие данные профиля
+        document.addEventListener('DOMContentLoaded', async () => {
+            const token = localStorage.getItem('authToken');
+            
+            if (!token) {
+                window.location.href = '/';
+                return;
+            }
+            
+            loadUserProfile(null, token);
+        });
+        
+        // Обработчик кнопки загрузки пользователя по ID
+        loadUserBtn.addEventListener('click', async () => {
+            const token = localStorage.getItem('authToken');
+            if (!token) {
+                window.location.href = '/auth.html';
+                return;
+            }
+            
+            const userId = userIdInput.value.trim();
+            
+            if (userId === '') {
+                // Если поле пустое - загружаем свой профиль
+                currentEditingUserId = null;
+                loadUserProfile(null, token);
+                userIdMessage.textContent = 'Загружаем ваш профиль...';
+                userIdMessage.style.color = 'blue';
+            } else {
+                // Загружаем указанного пользователя
+                const id = parseInt(userId);
+                if (isNaN(id) || id < 1) {
+                    userIdMessage.textContent = 'Введите корректный ID пользователя';
+                    userIdMessage.style.color = 'red';
+                    return;
+                }
+                
+                currentEditingUserId = id;
+                loadUserProfile(id, token);
+                userIdMessage.textContent = `Загружаем пользователя с ID: ${id}...`;
+                userIdMessage.style.color = 'blue';
+            }
+        });
+        
+        // Функция загрузки профиля пользователя
+        async function loadUserProfile(userId, token) {
+            loadingEl.style.display = 'block';
+            editFormEl.style.display = 'none';
+            messageEl.textContent = '';
+            
+            try {
+                // Формируем URL в зависимости от того, редактируем ли мы своего пользователя или другого
+                const url = userId ? `/user/${userId}` : '/user';
+                
+                // Запрашиваем данные профиля
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const userData = await response.json();
+                    
+                    // Заполняем текущие значения в поля (только для информации)
+                    document.getElementById('card-number').placeholder = userData.card_number || '';
+                    document.getElementById('name').placeholder = userData.name || '';
+                    document.getElementById('second-name').placeholder = userData.second_name || '';
+                    document.getElementById('patronymic').placeholder = userData.patronymic || '';
+                    document.getElementById('password').placeholder = '********';
+                    
+                    // Очищаем значения полей
+                    document.getElementById('card-number').value = '';
+                    document.getElementById('name').value = '';
+                    document.getElementById('second-name').value = '';
+                    document.getElementById('patronymic').value = '';
+                    document.getElementById('password').value = '';
+                    
+                    // Показываем форму
+                    loadingEl.style.display = 'none';
+                    editFormEl.style.display = 'block';
+                    
+                    // Обновляем сообщение
+                    if (userId) {
+                        userIdMessage.textContent = `Загружен пользователь: ${userData.name || ''} ${userData.second_name || ''} (ID: ${userId})`;
+                        userIdMessage.style.color = 'green';
+                        
+                        // Обновляем заголовок
+                        document.querySelector('h1').textContent = `Редактирование профиля пользователя #${userId}`;
+                    } else {
+                        userIdMessage.textContent = 'Редактируете свой профиль';
+                        userIdMessage.style.color = 'green';
+                        
+                        // Возвращаем стандартный заголовок
+                        document.querySelector('h1').textContent = 'Редактирование профиля';
+                    }
+                    
+                } else {
+                    if (response.status === 401) {
+                        localStorage.removeItem('authToken');
+                        window.location.href = '/';
+                    } else if (response.status === 403) {
+                        loadingEl.style.display = 'none';
+                        editFormEl.style.display = 'none';
+                        alert('Ошибка: Недостаточно прав для редактирования этого пользователя');
+                        userIdMessage.textContent = 'Недостаточно прав';
+                        userIdMessage.style.color = 'red';
+                    } else if (response.status === 404) {
+                        loadingEl.style.display = 'none';
+                        userIdMessage.textContent = 'Пользователь не найден';
+                        userIdMessage.style.color = 'red';
+                    } else {
+                        throw new Error(`Ошибка загрузки: ${response.status}`);
+                    }
+                }
+            } catch (error) {
+                loadingEl.style.display = 'none';
+                alert(`Ошибка: ${error.message}`);
+                window.location.href = '/profile';
+            }
+        }
+        
+        // Обработчик сохранения изменений
+        profileForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const token = localStorage.getItem('authToken');
+            if (!token) {
+                window.location.href = '/';
+                return;
+            }
+            
+            const formData = new FormData(profileForm);
+            const data = {};
+            
+            // Собираем только заполненные поля
+            for (const [key, value] of formData.entries()) {
+                if (value.trim() !== '') {
+                    data[key] = value;
+                }
+            }
+            
+            // Проверка минимальных длин
+            if (data.name && data.name.length < 2) {
+                alert('Имя должно быть не менее 2 символов');
+                return;
+            }
+            
+            if (data.second_name && data.second_name.length < 2) {
+                alert('Фамилия должна быть не менее 2 символов');
+                return;
+            }
+            
+            if (data.password && data.password.length < 8) {
+                alert('Пароль должен быть не менее 8 символов');
+                return;
+            }
+            
+            // Если нет полей для обновления
+            if (Object.keys(data).length === 0) {
+                alert('Нет данных для обновления');
+                return;
+            }
+            
+            // Для patronymic: если поле пустое, отправляем null
+            if ('patronymic' in data && data.patronymic === '') {
+                data.patronymic = null;
+            }
+            
+            messageEl.textContent = 'Сохранение изменений...';
+            messageEl.style.color = 'blue';
+            
+            try {
+                // Формируем данные для отправки
+                const formBody = new URLSearchParams();
+                for (const [key, value] of Object.entries(data)) {
+                    if (value !== null) {
+                        formBody.append(key, value);
+                    }
+                }
+                
+                // Формируем URL в зависимости от того, редактируем ли мы своего пользователя или другого
+                const url = currentEditingUserId ? `/user/${currentEditingUserId}` : '/user';
+                
+                // Отправляем PATCH запрос на обновление
+                const response = await fetch(url, {
+                    method: 'PATCH',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: formBody
+                });
+                
+                if (response.ok) {
+                    messageEl.textContent = 'Изменения успешно сохранены!';
+                    messageEl.style.color = 'green';
+                    
+                    // Через 2 секунды возвращаемся в профиль
+                    setTimeout(() => {
+                        if (currentEditingUserId) {
+                            // Если редактировали другого пользователя, остаемся на этой странице
+                            loadUserProfile(currentEditingUserId, token);
+                            messageEl.textContent = '';
+                        } else {
+                            window.location.href = '/profile';
+                        }
+                    }, 2000);
+                    
+                } else {
+                    const error = await response.json();
+                    alert(`Ошибка обновления: ${JSON.stringify(error.detail || 'Неизвестная ошибка')}`);
+                    messageEl.textContent = '';
+                }
+            } catch (error) {
+                alert(`Ошибка соединения: ${error.message}`);
+                messageEl.textContent = '';
+            }
+        });
+        
+        // Обработчик удаления аккаунта
+        deleteBtn.addEventListener('click', async () => {
+            const token = localStorage.getItem('authToken');
+            if (!token) {
+                window.location.href = '/';
+                return;
+            }
+            
+            const userId = currentEditingUserId;
+            
+            // Подтверждение удаления
+            let confirmMessage = 'Вы уверены, что хотите удалить аккаунт? Это действие нельзя отменить.';
+            if (userId) {
+                confirmMessage = `Вы уверены, что хотите удалить аккаунт пользователя с ID: ${userId}? Это действие нельзя отменить.`;
+            }
+            
+            if (!confirm(confirmMessage)) {
+                return;
+            }
+            
+            if (!confirm('Это окончательное удаление. Все данные будут потеряны. Продолжить?')) {
+                return;
+            }
+            
+            try {
+                // Формируем URL в зависимости от того, удаляем ли мы своего пользователя или другого
+                const url = userId ? `/user/${userId}` : '/user';
+                
+                // Отправляем DELETE запрос на удаление
+                const response = await fetch(url, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    if (userId) {
+                        alert(`Аккаунт пользователя #${userId} успешно удален`);
+                        // Очищаем форму и сбрасываем ID
+                        currentEditingUserId = null;
+                        userIdInput.value = '';
+                        loadUserProfile(null, token);
+                    } else {
+                        alert('Аккаунт успешно удален');
+                        localStorage.removeItem('authToken');
+                        window.location.href = '/';
+                    }
+                    
+                } else {
+                    const error = await response.json();
+                    alert(`Ошибка удаления: ${JSON.stringify(error.detail || 'Неизвестная ошибка')}`);
+                }
+            } catch (error) {
+                alert(`Ошибка соединения: ${error.message}`);
+            }
+        });
+        
+        // Обработчик отмены
+        cancelBtn.addEventListener('click', () => {
+            window.location.href = '/profile';
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Профиль пользователя</title>
+</head>
+<body>
+    <!-- Навигация -->
+    <div style="margin-bottom: 20px; display: flex; flex-direction: column;">
+        <a href="/auth.html" style="margin-right: 15px;">Вход/Регистрация</a>
+        <a href="/profile.html" style="margin-right: 15px;">Профиль</a>
+        <a href="/list.html" style="margin-right: 15px;">Список инвестиций</a>
+        <a href="/edit.html" style="margin-right: 15px;">Редактировать данные</a>
+        <a href="/all.html" style="margin-right: 15px; color: gray">Пользователи</a>
+        <a href="/edit-invest.html" style="margin-right: 15px; color: gray">Редактировать акции</a>
+        <a href="/add.html" style="margin-right: 15px; color: gray">Добавить акции</a>
+    </div>
+    
+    <h1>Профиль пользователя</h1>
+    
+    <div id="profile-content">
+        <div id="loading">Загрузка профиля...</div>
+        <div id="profile-info" style="display: none;">
+            <h2>Личная информация</h2>
+            <p><strong>ID:</strong> <span id="user-id"></span></p>
+            <p><strong>Номер карты:</strong> <span id="card-number"></span></p>
+            <p><strong>Имя:</strong> <span id="user-name"></span></p>
+            <p><strong>Фамилия:</strong> <span id="second-name"></span></p>
+            <p><strong>Отчество:</strong> <span id="patronymic">Не указано</span></p>
+            <p><strong>Пароль:</strong> <span id="password">[скрыто]</span></p>
+            
+            <h2>Купленные акции</h2>
+            <div id="investments-loading" style="display: none;">Загрузка купленных акций...</div>
+            <div id="investments-container">
+                <p id="no-investments">У вас пока нет купленных акций.</p>
+                <div id="investments-list"></div>
+            </div>
+            
+            <button id="logout-btn">Выйти</button>
+        </div>
+        <div id="error-message" style="display: none; color: red;"></div>
+    </div>
+
+    <script>
+        // Адрес бэкенда
+        const API_BASE_URL = '';
+        
+        // Элементы DOM
+        const loadingEl = document.getElementById('loading');
+        const profileInfoEl = document.getElementById('profile-info');
+        const errorMessageEl = document.getElementById('error-message');
+        const investmentsLoadingEl = document.getElementById('investments-loading');
+        const noInvestmentsEl = document.getElementById('no-investments');
+        const investmentsListEl = document.getElementById('investments-list');
+        
+        // Загружаем профиль при загрузке страницы
+        document.addEventListener('DOMContentLoaded', async () => {
+            const token = localStorage.getItem('authToken');
+            
+            if (!token) {
+                window.location.href = '/';
+                return;
+            }
+            
+            try {
+                // Отправляем запрос на получение профиля
+                const response = await fetch(`/user`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const userData = await response.json();
+                    
+                    // Заполняем данные профиля
+                    document.getElementById('user-id').textContent = userData.id;
+                    document.getElementById('card-number').textContent = userData.card_number;
+                    document.getElementById('user-name').textContent = userData.name;
+                    document.getElementById('second-name').textContent = userData.second_name;
+                    
+                    if (userData.patronymic) {
+                        document.getElementById('patronymic').textContent = userData.patronymic;
+                    }
+                    
+                    document.getElementById('password').textContent = userData.password;
+                    
+                    // Показываем профиль
+                    loadingEl.style.display = 'none';
+                    profileInfoEl.style.display = 'block';
+                    
+                    // Загружаем купленные акции
+                    loadPurchasedInvestments(token);
+                    
+                } else {
+                    if (response.status === 401) {
+                        localStorage.removeItem('authToken');
+                        window.location.href = '/';
+                    } else {
+                        throw new Error(`Ошибка ${response.status}: ${response.statusText}`);
+                    }
+                }
+                
+            } catch (error) {
+                loadingEl.style.display = 'none';
+                errorMessageEl.style.display = 'block';
+                errorMessageEl.textContent = `Ошибка при загрузке профиля: ${error.message}`;
+                console.error('Profile error:', error);
+            }
+        });
+        
+        // Функция загрузки купленных акций
+        async function loadPurchasedInvestments(token) {
+            investmentsLoadingEl.style.display = 'block';
+            noInvestmentsEl.style.display = 'none';
+            investmentsListEl.innerHTML = '';
+            
+            try {
+                // Отправляем GET запрос на получение купленных акций
+                const response = await fetch(`/purchase/`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const investments = await response.json();
+                    
+                    investmentsLoadingEl.style.display = 'none';
+                    
+                    if (!investments || investments.length === 0) {
+                        noInvestmentsEl.style.display = 'block';
+                        return;
+                    }
+                    
+                    // Отображаем купленные акции
+                    investments.forEach(investment => {
+                        const investDiv = document.createElement('div');
+                        investDiv.style.cssText = 'margin-bottom: 15px; padding: 12px; border: 1px solid #ddd; border-radius: 4px; background-color: #f9f9f9;';
+                        
+                        let html = `<h3 style="margin-top: 0; color: #333;">${investment.name || 'Без названия'}</h3>`;
+                        
+                        if (investment.id) {
+                            html += `<p><strong>ID акции:</strong> ${investment.id}</p>`;
+                        }
+                        
+                        if (investment.price !== undefined) {
+                            html += `<p><strong>Цена покупки:</strong> ${parseFloat(investment.price).toFixed(2)} ₽</p>`;
+                        }
+                        
+                        if (investment.description) {
+                            html += `<p><strong>Описание:</strong> ${investment.description}</p>`;
+                        }
+                        
+                        if (investment.purchased_at) {
+                            html += `<p><strong>Дата покупки:</strong> ${new Date(investment.purchased_at).toLocaleString()}</p>`;
+                        }
+                        
+                        // Добавляем кнопку для просмотра деталей
+                        if (investment.id) {
+                            html += `<button onclick="window.location.href='/invest.html?id=${investment.id}'" style="margin-top: 10px; padding: 5px 10px; background-color: #4CAF50; color: white; border: none; border-radius: 3px; cursor: pointer;">Подробнее</button>`;
+                        }
+                        
+                        investDiv.innerHTML = html;
+                        investmentsListEl.appendChild(investDiv);
+                    });
+                    
+                } else {
+                    investmentsLoadingEl.style.display = 'none';
+                    noInvestmentsEl.style.display = 'block';
+                    noInvestmentsEl.textContent = `Ошибка загрузки акций: ${response.status}`;
+                }
+            } catch (error) {
+                investmentsLoadingEl.style.display = 'none';
+                noInvestmentsEl.style.display = 'block';
+                noInvestmentsEl.textContent = `Ошибка соединения: ${error.message}`;
+                console.error('Load investments error:', error);
+            }
+        }
+        
+        // Обработчик кнопки выхода
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            localStorage.removeItem('authToken');
+            window.location.href = '/';
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Информация об инвестиции</title>
+</head>
+<body>
+    <h1>Информация об инвестиции</h1>
+    
+    <div id="app">
+        <!-- Навигация -->
+        <div style="margin-bottom: 20px; display: flex; flex-direction: column;">
+            <a href="/auth.html" style="margin-right: 15px;">Вход/Регистрация</a>
+            <a href="/profile.html" style="margin-right: 15px;">Профиль</a>
+            <a href="/list.html" style="margin-right: 15px;">Список инвестиций</a>
+            <a href="/edit.html" style="margin-right: 15px;">Редактировать данные</a>
+            <a href="/all.html" style="margin-right: 15px; color: gray">Пользователи</a>
+            <a href="/edit-invest.html" style="margin-right: 15px; color: gray">Редактировать акции</a>
+            <a href="/add.html" style="margin-right: 15px; color: gray">Добавить акции</a>
+        </div>
+        
+        <!-- Контент -->
+        <div id="loading">Загрузка информации об инвестиции...</div>
+        <div id="invest-info" style="display: none;">
+            <h2 id="invest-name"></h2>
+            <p><strong>ID:</strong> <span id="invest-id"></span></p>
+            <p><strong>Текущая цена:</strong> <span id="invest-price"></span></p>
+            <p><strong>Описание:</strong> <span id="invest-description"></span></p>
+            
+            <!-- История цен -->
+            <h3>История изменения цен</h3>
+            <div id="history-loading">Загрузка истории цен...</div>
+            <div id="history-container" style="display: none;">
+                <canvas id="price-chart" width="400" height="250" style="border: 1px solid #ccc;"></canvas>
+                <div id="history-info" style="margin-top: 10px;">
+                    <p>Всего точек: <span id="history-count">0</span></p>
+                    <p>Минимальная цена: <span id="min-price">-</span></p>
+                    <p>Максимальная цена: <span id="max-price">-</span></p>
+                    <p>Изменение: <span id="price-change">-</span></p>
+                </div>
+            </div>
+            <div id="history-error" style="display: none; color: red;"></div>
+            
+            <!-- Кнопка купить -->
+            <div style="margin-top: 20px;">
+                <button id="buy-btn" style="padding: 10px 20px; background-color: #4CAF50; color: white; border: none; cursor: pointer;">
+                    Купить эту инвестицию
+                </button>
+                <div id="buy-message" style="margin-top: 10px;"></div>
+            </div>
+        </div>
+        <div id="error" style="display: none; color: red;"></div>
+    </div>
+
+    <script>
+        // Получаем ID инвестиции из URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const investId = urlParams.get('id');
+        
+        // Элементы DOM
+        const loadingEl = document.getElementById('loading');
+        const investInfoEl = document.getElementById('invest-info');
+        const errorEl = document.getElementById('error');
+        const buyBtn = document.getElementById('buy-btn');
+        const buyMessage = document.getElementById('buy-message');
+        const historyLoadingEl = document.getElementById('history-loading');
+        const historyContainerEl = document.getElementById('history-container');
+        const historyErrorEl = document.getElementById('history-error');
+        
+        // Загружаем информацию об инвестиции
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!investId) {
+                showError('ID инвестиции не указан');
+                return;
+            }
+            
+            try {
+                // Запрашиваем информацию об инвестиции
+                const response = await fetch(`/invest/${investId}`);
+                
+                if (response.ok) {
+                    const investData = await response.json();
+                    
+                    // Заполняем данные
+                    document.getElementById('invest-id').textContent = investData.id || investId;
+                    document.getElementById('invest-name').textContent = investData.name || 'Без названия';
+                    
+                    if (investData.price !== undefined) {
+                        const currentPrice = parseFloat(investData.price);
+                        document.getElementById('invest-price').textContent = `${currentPrice.toFixed(2)} ₽`;
+                    }
+                    
+                    document.getElementById('invest-description').textContent = investData.description || 'Нет описания';
+                    
+                    // Показываем информацию
+                    loadingEl.style.display = 'none';
+                    investInfoEl.style.display = 'block';
+                    
+                    // Загружаем историю цен
+                    loadPriceHistory(investId);
+                    
+                } else {
+                    showError(`Ошибка загрузки: ${response.status} ${response.statusText}`);
+                }
+            } catch (error) {
+                showError(`Ошибка соединения: ${error.message}`);
+            }
+        });
+        
+        // Функция загрузки истории цен
+        async function loadPriceHistory(itemId) {
+            try {
+                const response = await fetch(`/invest/${itemId}/history`);
+                
+                if (response.ok) {
+                    const priceHistory = await response.json();
+                    
+                    // Скрываем индикатор загрузки
+                    historyLoadingEl.style.display = 'none';
+                    
+                    if (!priceHistory || priceHistory.length === 0) {
+                        historyErrorEl.style.display = 'block';
+                        historyErrorEl.textContent = 'История цен отсутствует';
+                        return;
+                    }
+                    
+                    // Показываем контейнер с графиком
+                    historyContainerEl.style.display = 'block';
+                    
+                    // Отображаем статистику
+                    displayPriceStats(priceHistory);
+                    
+                    // Строим график
+                    drawPriceChart(priceHistory);
+                    
+                } else {
+                    historyLoadingEl.style.display = 'none';
+                    historyErrorEl.style.display = 'block';
+                    historyErrorEl.textContent = `Ошибка загрузки истории: ${response.status}`;
+                }
+            } catch (error) {
+                historyLoadingEl.style.display = 'none';
+                historyErrorEl.style.display = 'block';
+                historyErrorEl.textContent = `Ошибка соединения: ${error.message}`;
+            }
+        }
+        
+        // Функция отображения статистики цен
+        function displayPriceStats(prices) {
+            if (!prices || prices.length === 0) return;
+            
+            // Преобразуем все значения в числа
+            const numericPrices = prices.map(p => parseFloat(p));
+            
+            // Находим минимум и максимум
+            const minPrice = Math.min(...numericPrices);
+            const maxPrice = Math.max(...numericPrices);
+            
+            // Вычисляем изменение цены (от первой к последней)
+            const firstPrice = numericPrices[0];
+            const lastPrice = numericPrices[numericPrices.length - 1];
+            const priceChange = lastPrice - firstPrice;
+            const percentChange = ((priceChange / firstPrice) * 100).toFixed(2);
+            
+            // Отображаем статистику
+            document.getElementById('history-count').textContent = prices.length;
+            document.getElementById('min-price').textContent = minPrice.toFixed(2);
+            document.getElementById('max-price').textContent = maxPrice.toFixed(2);
+            document.getElementById('price-change').textContent = 
+                `${priceChange.toFixed(2)} (${percentChange > 0 ? '+' : ''}${percentChange}%)`;
+        }
+        
+        // Функция рисования графика
+        function drawPriceChart(prices) {
+            const canvas = document.getElementById('price-chart');
+            const ctx = canvas.getContext('2d');
+            
+            // Очищаем canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if (!prices || prices.length === 0) return;
+            
+            // Преобразуем цены в числа
+            const numericPrices = prices.map(p => parseFloat(p));
+            
+            // Если только одно значение - показываем горизонтальную линию
+            if (numericPrices.length === 1) {
+                const singlePrice = numericPrices[0];
+                
+                // Рисуем ось X
+                ctx.beginPath();
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 1;
+                ctx.moveTo(50, canvas.height - 50);
+                ctx.lineTo(canvas.width - 50, canvas.height - 50);
+                ctx.stroke();
+                
+                // Рисуем ось Y
+                ctx.beginPath();
+                ctx.moveTo(50, 50);
+                ctx.lineTo(50, canvas.height - 50);
+                ctx.stroke();
+                
+                // Рисуем горизонтальную линию на уровне цены
+                const yPos = canvas.height - 100; // фиксированная позиция
+                ctx.beginPath();
+                ctx.strokeStyle = '#2196F3';
+                ctx.lineWidth = 2;
+                ctx.moveTo(50, yPos);
+                ctx.lineTo(canvas.width - 50, yPos);
+                ctx.stroke();
+                
+                // Рисуем точку
+                ctx.fillStyle = '#FF5722';
+                ctx.beginPath();
+                ctx.arc(canvas.width / 2, yPos, 6, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Подписи
+                ctx.fillStyle = '#000';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(`Цена: ${singlePrice.toFixed(2)}`, canvas.width / 2, yPos - 10);
+                
+                // Подписи осей
+                ctx.textAlign = 'left';
+                ctx.fillText(singlePrice.toFixed(2), 55, yPos + 5);
+                ctx.textAlign = 'center';
+                ctx.fillText('Начало', 50, canvas.height - 35);
+                ctx.fillText('Конец', canvas.width - 50, canvas.height - 35);
+                
+                return;
+            }
+            
+            // Для двух и более значений
+            const minPrice = Math.min(...numericPrices);
+            const maxPrice = Math.max(...numericPrices);
+            const priceRange = maxPrice - minPrice;
+            
+            // Настройки графика
+            const padding = {left: 60, right: 40, top: 40, bottom: 50};
+            const chartWidth = canvas.width - padding.left - padding.right;
+            const chartHeight = canvas.height - padding.top - padding.bottom;
+            
+            // Рисуем оси
+            ctx.beginPath();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 1;
+            
+            // Ось X
+            ctx.moveTo(padding.left, canvas.height - padding.bottom);
+            ctx.lineTo(canvas.width - padding.right, canvas.height - padding.bottom);
+            
+            // Ось Y
+            ctx.moveTo(padding.left, padding.top);
+            ctx.lineTo(padding.left, canvas.height - padding.bottom);
+            ctx.stroke();
+            
+            // Рисуем ломаную линию цен
+            ctx.beginPath();
+            ctx.strokeStyle = '#2196F3';
+            ctx.lineWidth = 2;
+            
+            for (let i = 0; i < numericPrices.length; i++) {
+                const x = padding.left + (i * chartWidth) / (numericPrices.length - 1);
+                const y = priceRange > 0 
+                    ? padding.top + chartHeight - ((numericPrices[i] - minPrice) * chartHeight / priceRange)
+                    : padding.top + chartHeight / 2; // если все цены одинаковые
+                
+                if (i === 0) {
+                    ctx.moveTo(x, y);
+                } else {
+                    ctx.lineTo(x, y);
+                }
+            }
+            ctx.stroke();
+            
+            // Рисуем точки
+            ctx.fillStyle = '#FF5722';
+            for (let i = 0; i < numericPrices.length; i++) {
+                const x = padding.left + (i * chartWidth) / (numericPrices.length - 1);
+                const y = priceRange > 0 
+                    ? padding.top + chartHeight - ((numericPrices[i] - minPrice) * chartHeight / priceRange)
+                    : padding.top + chartHeight / 2;
+                
+                ctx.beginPath();
+                ctx.arc(x, y, 4, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Подписи значений для первых, последних и некоторых средних точек
+                if (i === 0 || i === numericPrices.length - 1 || i % Math.ceil(numericPrices.length / 4) === 0) {
+                    ctx.fillStyle = '#666';
+                    ctx.font = '12px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(numericPrices[i].toFixed(2), x, y - 10);
+                }
+            }
+            
+            // Подписи для оси Y
+            ctx.fillStyle = '#000';
+            ctx.font = '12px Arial';
+            ctx.textAlign = 'right';
+            
+            if (priceRange > 0) {
+                ctx.fillText(maxPrice.toFixed(2), padding.left - 5, padding.top + 10);
+                ctx.fillText(minPrice.toFixed(2), padding.left - 5, canvas.height - padding.bottom - 5);
+                
+                // Среднее значение
+                const midPrice = (minPrice + maxPrice) / 2;
+                const midY = padding.top + chartHeight / 2;
+                ctx.fillText(midPrice.toFixed(2), padding.left - 5, midY + 4);
+            } else {
+                // Если все цены одинаковые
+                const singleY = padding.top + chartHeight / 2;
+                ctx.fillText(minPrice.toFixed(2), padding.left - 5, singleY + 4);
+            }
+            
+            // Подписи для оси X
+            ctx.textAlign = 'center';
+            ctx.fillText('Начало', padding.left, canvas.height - padding.bottom + 20);
+            ctx.fillText('Конец', canvas.width - padding.right, canvas.height - padding.bottom + 20);
+            
+            // Середина оси X
+            if (numericPrices.length > 2) {
+                const midX = padding.left + chartWidth / 2;
+                ctx.fillText('Середина', midX, canvas.height - padding.bottom + 20);
+            }
+        }
+        
+        // Обработчик кнопки "Купить"
+        buyBtn.addEventListener('click', async () => {
+            const token = localStorage.getItem('authToken');
+            
+            if (!token) {
+                buyMessage.textContent = 'Ошибка: Вы не авторизованы';
+                buyMessage.style.color = 'red';
+                return;
+            }
+            
+            if (!confirm(`Вы уверены, что хотите купить инвестицию "${document.getElementById('invest-name').textContent}"?`)) {
+                return;
+            }
+            
+            buyMessage.textContent = 'Покупка...';
+            buyMessage.style.color = 'blue';
+            
+            try {
+                // Отправляем POST запрос на покупку
+                const response = await fetch(`/purchase/?item_id=${investId}`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    buyMessage.textContent = 'Покупка успешно завершена!';
+                    buyMessage.style.color = 'green';
+                } else {
+                    const error = await response.text();
+                    buyMessage.textContent = `Ошибка покупки: ${error || 'Неизвестная ошибка'}`;
+                    buyMessage.style.color = 'red';
+                }
+            } catch (error) {
+                buyMessage.textContent = `Ошибка соединения: ${error.message}`;
+                buyMessage.style.color = 'red';
+            }
+        });
+        
+        function showError(message) {
+            loadingEl.style.display = 'none';
+            errorEl.style.display = 'block';
+            errorEl.textContent = message;
+        }
+    </script>
+</body>
+</html>

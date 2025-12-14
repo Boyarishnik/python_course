@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Все пользователи</title>
+</head>
+<body>
+    <h1>Все пользователи системы</h1>
+    
+    <div id="app">
+        <!-- Навигация -->
+        <div style="margin-bottom: 20px;">
+            <a href="/" style="margin-right: 15px;">Вход/Регистрация</a>
+            <a href="/profile" style="margin-right: 15px;">Профиль</a>
+            <a href="/all-users">Все пользователи</a>
+        </div>
+        
+        <!-- Загрузка -->
+        <div id="loading">Загрузка списка пользователей...</div>
+        
+        <!-- Ошибка -->
+        <div id="error" style="display: none; color: red;"></div>
+        
+        <!-- Список пользователей -->
+        <div id="users-container" style="display: none;">
+            <h2>Список пользователей: <span id="users-count">0</span></h2>
+            <div id="users-list"></div>
+        </div>
+    </div>
+
+    <script>
+        // Элементы DOM
+        const loadingEl = document.getElementById('loading');
+        const errorEl = document.getElementById('error');
+        const usersContainerEl = document.getElementById('users-container');
+        const usersListEl = document.getElementById('users-list');
+        const usersCountEl = document.getElementById('users-count');
+        
+        // Загружаем список пользователей
+        document.addEventListener('DOMContentLoaded', async () => {
+            const token = localStorage.getItem('authToken');
+            
+            if (!token) {
+                window.location.href = '/auth.html';
+                return;
+            }
+            
+            try {
+                // Отправляем GET запрос на /user/all
+                const response = await fetch('/user/all', {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                    }
+                });
+                
+                if (response.ok) {
+                    const users = await response.json();
+                    
+                    // Скрываем индикатор загрузки
+                    loadingEl.style.display = 'none';
+                    
+                    if (!users || users.length === 0) {
+                        errorEl.style.display = 'block';
+                        errorEl.textContent = 'Пользователи не найдены';
+                        return;
+                    }
+                    
+                    // Показываем контейнер
+                    usersContainerEl.style.display = 'block';
+                    usersCountEl.textContent = users.length;
+                    
+                    // Рендерим список пользователей
+                    renderUsers(users);
+                    
+                } else {
+                    loadingEl.style.display = 'none';
+                    
+                    if (response.status === 401) {
+                        errorEl.style.display = 'block';
+                        errorEl.textContent = 'Ошибка авторизации';
+                        localStorage.removeItem('authToken');
+                        setTimeout(() => {
+                            window.location.href = '/auth.html';
+                        }, 2000);
+                    } else if (response.status === 403) {
+                        errorEl.style.display = 'block';
+                        errorEl.textContent = 'Недостаточно прав для просмотра списка пользователей';
+                    } else {
+                        const error = await response.text();
+                        errorEl.style.display = 'block';
+                        errorEl.textContent = `Ошибка ${response.status}: ${error || 'Неизвестная ошибка'}`;
+                    }
+                }
+            } catch (error) {
+                loadingEl.style.display = 'none';
+                errorEl.style.display = 'block';
+                errorEl.textContent = `Ошибка соединения: ${error.message}`;
+                console.error('Error loading users:', error);
+            }
+        });
+        
+        // Функция рендеринга пользователей
+        function renderUsers(users) {
+            usersListEl.innerHTML = '';
+            
+            users.forEach(user => {
+                const userDiv = document.createElement('div');
+                userDiv.style.cssText = 'margin-bottom: 20px; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background-color: #f9f9f9;';
+                
+                let html = `<h3 style="margin-top: 0;">Пользователь #${user.id || 'N/A'}</h3>`;
+                
+                if (user.card_number) {
+                    html += `<p><strong>Номер карты:</strong> ${user.card_number}</p>`;
+                }
+                
+                if (user.name) {
+                    html += `<p><strong>Имя:</strong> ${user.name}</p>`;
+                }
+                
+                if (user.second_name) {
+                    html += `<p><strong>Фамилия:</strong> ${user.second_name}</p>`;
+                }
+                
+                if (user.patronymic) {
+                    html += `<p><strong>Отчество:</strong> ${user.patronymic}</p>`;
+                } else if (user.patronymic === null) {
+                    html += `<p><strong>Отчество:</strong> Не указано</p>`;
+                }
+                
+                // Дополнительные поля, если есть
+                for (const [key, value] of Object.entries(user)) {
+                    if (!['id', 'card_number', 'name', 'second_name', 'patronymic', 'password'].includes(key)) {
+                        html += `<p><strong>${key}:</strong> ${value}</p>`;
+                    }
+                }
+                
+                // Статус администратора, если есть
+                if (user.is_admin !== undefined) {
+                    html += `<p><strong>Администратор:</strong> ${user.is_admin ? 'Да' : 'Нет'}</p>`;
+                }
+                
+                userDiv.innerHTML = html;
+                usersListEl.appendChild(userDiv);
+            });
+        }
+    </script>
+</body>
+</html>
