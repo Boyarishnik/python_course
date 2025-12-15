@@ -13,9 +13,9 @@ class LoginForm(BaseModel):
 router = APIRouter(tags=["Login"])
 
 @router.post("/login")
-def login(data: LoginForm = Form(...)):
-    with Database() as db:
-        user = db.get_user_by_card(data.card_number)
+async def login(data: LoginForm = Form(...)):
+    async with Database() as db:
+        user = await db.get_user_by_card(data.card_number)
         if not user:
             raise HTTPException(status_code=400, detail="User not found")
         

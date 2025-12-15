@@ -4,20 +4,41 @@ from fastapi.staticfiles import StaticFiles
 import uvicorn
 from dotenv import load_dotenv
 from database.db import Database
+import asyncio
 
 
-load_dotenv()
+async def create_app():
+    """Создание и настройка приложения"""
+    load_dotenv()
+    
+    api = FastAPI()
+    
+    # Подключаем роутеры
+    api.include_router(users.router)
+    api.include_router(auth.router)
+    api.include_router(invests.router)
+    api.include_router(purchase.router)
+    
+    # Подключаем статические файлы
+    api.mount("/", StaticFiles(directory="templates"), name="templates")
+    
+    # Создаем администратора
+    async with Database() as db:
+        await db.create_admin()
+    
+    return api
 
-api = FastAPI()
-api.include_router(users.router)
-api.include_router(auth.router)
-api.include_router(invests.router)
-api.include_router(purchase.router)
-api.mount("/", StaticFiles(directory="templates"), name="templates")
 
-with Database() as db:
-    db.create_admin()
+app = asyncio.run(create_app())
+
+config = uvicorn.Config(
+    app,
+    host="0.0.0.0",
+    port=80,
+    log_level="info",
+    loop="asyncio"
+)
+server = uvicorn.Server(config)
 
 if __name__ == "__main__":
-    uvicorn.run(api, host="0.0.0.0", port=80)
-    
+    asyncio.run(server.serve())
